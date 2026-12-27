@@ -49,9 +49,9 @@ fn renders_demo_clips() {
     let folder = tempfile::tempdir().unwrap();
     let out = folder.path().to_str().unwrap();
     for (model, requested, name) in [
-        ("examples/courier.glb", "salto", "Jump"),
-        ("examples/rover.blend", "conducir", "Drive"),
-        ("examples/fox.glb", "correr", "Run"),
+        ("examples/courier.glb", "jumping", "Jump"),
+        ("examples/rover.blend", "driving", "Drive"),
+        ("examples/fox.glb", "running", "Run"),
     ] {
         let info = cli(&["inspect", model]);
         assert!(

@@ -43,9 +43,9 @@ def load(path):
         ".ply": wm.ply_import,
     }
     if ext not in importers:
-        raise ValueError(f"Formato {ext} no admitido. Convierte el archivo a GLB o BLEND.")
+        raise ValueError(f"Unsupported format '{ext}'. Convert the file to GLB or BLEND.")
     if "FINISHED" not in importers[ext](filepath=str(path)):
-        raise ValueError(f"No se pudo importar {path.name}")
+        raise ValueError(f"Could not import {path.name}")
 
 
 def catalogue(scene):
@@ -167,7 +167,7 @@ def measure(scene, basis, samples):
             meshes.append(coords @ transform[:3, :3].T + transform[:3, 3])
         if not meshes:
             raise ValueError(
-                "No hay mallas visibles. Revisa las colecciones y la visibilidad del modelo."
+                "No visible meshes found. Check the model and collection visibility settings."
             )
         points = np.concatenate(meshes)
         shift = float((points[:, 0].max() + points[:, 0].min()) * 0.5) if config["center_x"] else 0.0
@@ -179,7 +179,7 @@ def measure(scene, basis, samples):
         features.append(points[idx, :2].flatten().tolist())
     span = high - low
     if max(span[:2]) <= 1e-8:
-        raise ValueError("La geometría no tiene tamaño visible en este ángulo.")
+        raise ValueError("The geometry has no visible area at this camera angle.")
     return features, shifts, Vector((low + high) * 0.5), span
 
 

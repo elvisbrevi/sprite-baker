@@ -40,12 +40,12 @@ pub fn validate(job: &Bake, cols: Option<u32>, fps: Option<f64>, formats: &[Form
     let columns = cols.unwrap_or_else(|| columns_for(job.frames));
     ensure!(
         (1..=job.frames).contains(&columns),
-        "Las columnas deben estar entre 1 y el número de cuadros"
+        "The column count must be between 1 and the number of frames."
     );
     let (w, h) = (columns * job.size, job.frames.div_ceil(columns) * job.size);
     ensure!(
         fps.is_none_or(|f| (0.01..=100.).contains(&f)),
-        "FPS fuera del rango 0.01–100"
+        "Frame rate must be between 0.01 and 100 FPS."
     );
     if formats
         .iter()
@@ -53,11 +53,11 @@ pub fn validate(job: &Bake, cols: Option<u32>, fps: Option<f64>, formats: &[Form
     {
         ensure!(
             w <= 65535 && h <= 65535,
-            "Hoja demasiado grande para JPEG/GIF"
+            "The sheet is too large for JPEG or GIF."
         );
     }
     if formats.contains(&Format::Webp) {
-        ensure!(w <= 16383 && h <= 16383, "Hoja demasiado grande para WebP");
+        ensure!(w <= 16383 && h <= 16383, "The sheet is too large for WebP.");
     }
     Ok(())
 }

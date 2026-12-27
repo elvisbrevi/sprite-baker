@@ -179,7 +179,7 @@ impl Editor {
                     .border_1()
                     .border_color(rgb(EDGE))
                     .child(icon("folder", 16., TEXT))
-                    .child("Abrir modelo"),
+                    .child("Open model"),
             )
             .child(
                 button("export", cx, |v, cx| v.save(cx))
@@ -191,11 +191,7 @@ impl Editor {
                     .font_weight(FontWeight::SEMIBOLD)
                     .when(self.busy() || self.writing, |el| el.opacity(0.5))
                     .child(icon("export", 16., DARK))
-                    .child(if self.writing {
-                        "Guardando…"
-                    } else {
-                        "Exportar"
-                    }),
+                    .child(if self.writing { "Saving…" } else { "Export" }),
             )
     }
 
@@ -211,7 +207,7 @@ impl Editor {
             .border_color(rgb(EDGE))
             .p(px(16.))
             .gap(px(7.))
-            .child(title("cube", "Modelos").mb(px(6.)));
+            .child(title("cube", "Models").mb(px(6.)));
         for (i, demo) in self.gallery.iter().enumerate() {
             let on = demo.capture.job.model == self.job.model;
             list = list.child(
@@ -278,7 +274,7 @@ impl Editor {
             );
         }
         list = list.child(line().my(px(10.))).child(
-            title("film", "Animaciones")
+            title("film", "Animations")
                 .child(spacer())
                 .child(
                     label(self.catalog.clips.len().to_string(), 11., MUTED)
@@ -333,7 +329,7 @@ impl Editor {
             .px(px(9.))
             .mt(px(8.))
             .child(icon("code", 17., MUTED))
-            .child(label("Copiar comando CLI", 12., MUTED)),
+            .child(label("Copy CLI command", 12., MUTED)),
         )
     }
 
@@ -342,7 +338,7 @@ impl Editor {
         let sampler = group()
             .child(choice(
                 "adaptive",
-                "Poses clave",
+                "Key poses",
                 job.sampling == Sampling::Adaptive,
                 cx,
                 |v, cx| {
@@ -352,7 +348,7 @@ impl Editor {
             ))
             .child(choice(
                 "uniform",
-                "Uniforme",
+                "Uniform",
                 job.sampling == Sampling::Uniform,
                 cx,
                 |v, cx| {
@@ -368,9 +364,9 @@ impl Editor {
                 ("WebP", Format::Webp),
             ],
             [
-                ("GIF anim.", Format::Gif),
-                ("GIF fijo", Format::GifSheet),
-                ("Sueltos", Format::Frames),
+                ("Anim. GIF", Format::Gif),
+                ("GIF sheet", Format::GifSheet),
+                ("Frames", Format::Frames),
             ],
         ]
         .into_iter()
@@ -399,9 +395,9 @@ impl Editor {
             .bg(rgb(PANEL))
             .border_l_1()
             .border_color(rgb(EDGE))
-            .child(title("sliders", "Captura"))
+            .child(title("sliders", "Capture"))
             .child(field(
-                "Cuadros",
+                "Frames",
                 adjust("frames", job.frames.to_string(), cx, |v, k, cx| {
                     v.job.frames = (v.job.frames as i32 + k).clamp(1, 256) as u32;
                     v.refresh(cx)
@@ -409,35 +405,35 @@ impl Editor {
             ))
             .child(sampler)
             .child(field(
-                "Bucle",
+                "Loop",
                 toggle("repeat", !job.once, cx, |job| job.once = !job.once),
             ))
             .child(field(
-                "Centrar en X",
+                "Center on X",
                 toggle("center", job.center_x, cx, |job| {
                     job.center_x = !job.center_x
                 }),
             ))
             .child(line().my(px(2.)))
-            .child(title("camera", "Cámara"))
+            .child(title("camera", "Camera"))
             .child(field(
-                "Giro",
+                "Yaw",
                 adjust("yaw", format!("{}°", job.yaw), cx, |v, k, cx| {
                     v.job.yaw = (v.job.yaw + 5. * k as f32).rem_euclid(360.);
                     v.refresh(cx)
                 }),
             ))
             .child(field(
-                "Elevación",
+                "Elevation",
                 adjust("height", format!("{}°", job.elevation), cx, |v, k, cx| {
                     v.job.elevation = (v.job.elevation + 5. * k as f32).clamp(-90., 90.);
                     v.refresh(cx)
                 }),
             ))
             .child(line().my(px(2.)))
-            .child(title("grid", "Salida"))
+            .child(title("grid", "Output"))
             .child(field(
-                "Celda",
+                "Cell size",
                 adjust("resolution", format!("{} px", job.size), cx, |v, k, cx| {
                     const SIZES: [u32; 10] = [32, 48, 64, 96, 128, 192, 256, 320, 512, 1024];
                     let n = SIZES
@@ -449,7 +445,7 @@ impl Editor {
                 }),
             ))
             .child(field(
-                "Columnas",
+                "Columns",
                 adjust("columns", self.columns.to_string(), cx, |v, k, _| {
                     v.columns = (v.columns as i32 + k).clamp(1, v.job.frames as i32) as u32;
                 }),
@@ -511,7 +507,7 @@ impl Editor {
             .px(px(17.))
             .flex_shrink_0();
         let mut tabs = row().gap(px(4.));
-        for (sheet, text, name) in [(false, "Vista previa", "preview"), (true, "Hoja", "grid")] {
+        for (sheet, text, name) in [(false, "Preview", "preview"), (true, "Sheet", "grid")] {
             let active = self.sheet == sheet;
             let color = if active { TEXT } else { MUTED };
             tabs = tabs.child(
@@ -546,7 +542,7 @@ impl Editor {
                             }))
                         })),
                 )
-                .child(label("Fondo", 12., MUTED)),
+                .child(label("Background", 12., MUTED)),
         );
         let mut preview = row()
             .flex_1()
@@ -617,10 +613,10 @@ impl Editor {
                                         .justify_between()
                                         .child(label(
                                             if self.progress == 0 {
-                                                "Analizando poses…".into()
+                                                "Analyzing poses…".into()
                                             } else {
                                                 format!(
-                                                    "Capturando  {} / {}",
+                                                    "Capturing  {} / {}",
                                                     self.progress, self.job.frames
                                                 )
                                             },
@@ -655,7 +651,7 @@ impl Editor {
         if self.sheet {
             views = views.child(label(
                 format!(
-                    "{} × {} px    /    {} columnas    /    {} filas",
+                    "{} × {} px    /    Columns: {}    /    Rows: {}",
                     columns * dims,
                     rows * dims,
                     columns,
@@ -666,11 +662,11 @@ impl Editor {
             ));
         } else {
             for (i, (text, yaw, elevation)) in [
-                ("Lateral", 0., 0.),
+                ("Side", 0., 0.),
                 ("3/4", 32., 9.),
-                ("Frontal", 90., 0.),
-                ("Isométrica", 45., 35.264),
-                ("Cenital", 0., 90.),
+                ("Front", 90., 0.),
+                ("Isometric", 45., 35.264),
+                ("Top", 0., 90.),
             ]
             .into_iter()
             .enumerate()
@@ -813,7 +809,7 @@ impl Editor {
         let side = self.job.size;
         let status = if self.message.is_empty() {
             format!(
-                "{} × {} px por cuadro     /     Hoja de {} × {} px",
+                "{} × {} px per frame     /     Sheet size {} × {} px",
                 side,
                 side,
                 side * self.columns,
@@ -844,7 +840,7 @@ impl Editor {
                             cx.reveal_path(file)
                         }
                     })
-                    .child(label("Mostrar archivo", 11., MINT)),
+                    .child(label("Show file", 11., MINT)),
                 )
             })
             .child(spacer())
@@ -908,12 +904,12 @@ impl Render for Editor {
                             let path = PathBuf::from(text.trim().trim_matches('"'));
                             if path.is_dir() {
                                 v.out = path;
-                                v.status("Carpeta seleccionada".into(), false);
+                                v.status("Folder selected".into(), false);
                             } else if path.is_file() {
                                 v.open_model(path, cx);
                             } else {
                                 v.status(
-                                    "Pega la ruta de un modelo o una carpeta existente".into(),
+                                    "Paste the path to an existing model or folder.".into(),
                                     true,
                                 );
                             }

@@ -75,8 +75,8 @@ pub fn gallery(dir: &Path) -> Result<Vec<Demo>> {
         };
     }
     Ok(vec![
-        demo!("courier", "Courier", "Humanoide"),
-        demo!("rover", "Rover", "Vehículo"),
+        demo!("courier", "Courier", "Humanoid"),
+        demo!("rover", "Rover", "Vehicle"),
         demo!("fox", "Fox", "Animal"),
     ])
 }

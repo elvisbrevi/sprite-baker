@@ -27,7 +27,7 @@ pub struct Capture {
 fn resolve<'a>(catalog: &'a Catalog, requested: Option<&str>) -> Result<&'a Clip> {
     let clips = &catalog.clips;
     let Some(name) = requested else {
-        return clips.first().context("No hay clips");
+        return clips.first().context("No animation clips found.");
     };
     if let Some(found) = clips.iter().find(|c| c.name == name) {
         return Ok(found);
@@ -66,14 +66,16 @@ fn resolve<'a>(catalog: &'a Catalog, requested: Option<&str>) -> Result<&'a Clip
         .join(", ");
     match candidates.as_slice() {
         [clip] => Ok(clip),
-        [] => bail!("No se encontró «{name}». Clips disponibles: {list}"),
-        _ => bail!("Nombre ambiguo «{name}». Indica un nombre exacto de: {list}"),
+        [] => bail!("Clip '{name}' was not found. Available clips: {list}"),
+        _ => {
+            bail!("Multiple clips match '{name}'. Choose an exact clip name from this list: {list}")
+        }
     }
 }
 
 fn read<T: DeserializeOwned>(dir: &Path, file: &str) -> Result<T> {
     Ok(serde_json::from_slice(
-        &fs::read(dir.join(file)).with_context(|| format!("Blender no generó {file}"))?,
+        &fs::read(dir.join(file)).with_context(|| format!("Blender did not generate {file}"))?,
     )?)
 }
 
@@ -127,7 +129,9 @@ fn execute(
         .stderr(fs::File::create(dir.join("log"))?)
         .env("OPENBLAS_NUM_THREADS", "1")
         .spawn()
-        .context("No se pudo ejecutar Blender. Instálalo en PATH o define BLENDER")?;
+        .context(
+            "Could not start Blender. Add it to PATH or set BLENDER to the executable path.",
+        )?;
     let mut stdin = child.stdin.take().unwrap();
     let reader = BufReader::new(child.stdout.take().unwrap());
     let mut last = String::new();
@@ -162,7 +166,7 @@ fn execute(
 }
 
 fn model_path(path: &Path) -> Result<PathBuf> {
-    ensure!(path.is_file(), "Modelo no encontrado: {}", path.display());
+    ensure!(path.is_file(), "Model not found: {}", path.display());
     Ok(path.canonicalize()?)
 }
 
@@ -189,7 +193,7 @@ pub fn capture(mut job: Bake, mut progress: impl FnMut(Event) -> bool) -> Result
             "catalog" => {
                 let catalog = read(dir, "info.json")?;
                 let selected = resolve(&catalog, job.clip.as_deref())?;
-                ensure!(progress(Event::Catalog(&catalog)), "Cancelado");
+                ensure!(progress(Event::Catalog(&catalog)), "Capture canceled");
                 clip = selected.name.clone();
                 frames = motion::candidates(&job, selected.start, selected.end)?;
                 send(stdin, &json!({"name":clip,"frames":frames}))?;
@@ -198,7 +202,7 @@ pub fn capture(mut job: Bake, mut progress: impl FnMut(Event) -> bool) -> Result
                 let data: Vec<Vec<f32>> = read(dir, "motion.json")?;
                 ensure!(
                     data.len() == frames.len() && !frames.is_empty(),
-                    "Análisis de movimiento incompleto"
+                    "Motion analysis did not finish."
                 );
                 let indices = motion::select(&data, job.frames as usize, job.once, job.sampling);
                 times = indices.iter().map(|&i| frames[i]).collect();
@@ -207,24 +211,24 @@ pub fn capture(mut job: Bake, mut progress: impl FnMut(Event) -> bool) -> Result
             text if text.starts_with("render ") => {
                 ensure!(
                     progress(Event::Rendered(text[7..].parse()?, job.frames)),
-                    "Cancelado"
+                    "Capture canceled"
                 )
             }
-            _ => bail!("Evento inesperado de Blender: {event}"),
+            _ => bail!("Unexpected Blender event: {event}"),
         }
         Ok(())
     })?;
     let catalog: Catalog = read(dir, "info.json")?;
     ensure!(
         times.len() == job.frames as usize,
-        "Blender no completó la captura"
+        "Blender did not finish the capture."
     );
     let images = (0..job.frames)
         .map(|i| -> Result<_> {
             let frame = image::open(dir.join(format!("{i}.png")))?.into_rgba8();
             ensure!(
                 frame.dimensions() == (job.size, job.size),
-                "Tamaño de render incorrecto"
+                "The rendered frame has unexpected dimensions."
             );
             Ok(frame)
         })

@@ -9,7 +9,7 @@ pub fn candidates(job: &Bake, start: f64, end: f64) -> Result<Vec<f64>> {
     let hi = job.end.unwrap_or(end);
     ensure!(
         lo.is_finite() && hi.is_finite() && hi >= lo,
-        "Rango de tiempo inválido"
+        "Invalid frame range. The end frame must be at or after the start frame."
     );
     let intervals = (job.frames as usize - job.once as usize).max(1);
     let steps = match job.sampling {

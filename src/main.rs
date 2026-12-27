@@ -12,7 +12,7 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(
     version,
-    about = "Convierte animaciones 3D en sprites 2D. Sin argumentos abre el editor."
+    about = "Turn 3D animations into 2D sprites. Run without arguments to open the editor."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -21,67 +21,68 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Lista los clips, rangos y FPS en JSON.
+    /// List animation clips, frame ranges, and frame rate as JSON.
     Inspect { model: PathBuf },
-    /// Renderiza una animación y devuelve el manifiesto JSON.
+    /// Render an animation and print its JSON manifest.
     Bake {
         #[command(flatten)]
         job: Bake,
-        /// Carpeta de destino.
+        /// Output directory.
         #[arg(long, short, default_value = "output")]
         out: PathBuf,
-        /// Uno o varios formatos separados por comas. gif es animado y gif-sheet es estático.
+        /// Comma-separated formats. Use gif for animation or gif-sheet for a static sheet.
         #[arg(long, short, value_enum, value_delimiter = ',', default_value = "png")]
         format: Vec<Format>,
-        /// Columnas de la hoja. Por defecto se usa una cuadrícula casi cuadrada.
+        /// Number of columns. Defaults to a nearly square grid.
         #[arg(long)]
         columns: Option<u32>,
-        /// Fuerza velocidad constante en GIF y metadatos.
+        /// Use a fixed frame rate for the GIF and manifest.
         #[arg(long)]
         fps: Option<f64>,
     },
-    /// Abre el editor gráfico, opcionalmente con un modelo.
+    /// Open the desktop editor, optionally with a model.
     Gui { model: Option<PathBuf> },
 }
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[group(id = "capture")]
 struct Bake {
-    /// Archivo de modelo o escena de Blender.
+    /// Path to a 3D model or Blender scene.
     model: PathBuf,
-    /// Nombre del clip. Se aceptan aliases como correr, salto, reposo.
+    /// Clip name or alias, such as run, jump, or idle.
     #[arg(long, short)]
     clip: Option<String>,
-    /// Número de poses a extraer.
+    /// Number of poses to capture.
     #[arg(long,default_value_t=8,value_parser=clap::value_parser!(u32).range(1..=256))]
     frames: u32,
-    /// Tamaño de cada celda en píxeles.
+    /// Side length of each square cell in pixels.
     #[arg(long,default_value_t=256,value_parser=clap::value_parser!(u32).range(16..=2048))]
     size: u32,
-    /// Giro horizontal en grados. 0 mira desde -Y hacia +Y.
+    /// Horizontal angle in degrees. At 0, the camera looks from -Y toward +Y.
     #[arg(long, default_value_t = 0., allow_hyphen_values = true)]
     yaw: f32,
-    /// Elevación en grados, entre -90 y 90.
+    /// Elevation in degrees, from -90 to 90.
     #[arg(long, default_value_t = 0., allow_hyphen_values = true)]
     elevation: f32,
-    /// Fracción del lado reservada como margen a cada lado.
+    /// Margin on each side as a fraction of the cell size.
     #[arg(long, default_value_t = 0.06)]
     padding: f32,
-    /// Muestras de Cycles por píxel.
+    /// Cycles samples per pixel.
     #[arg(long,default_value_t=6,value_parser=clap::value_parser!(u32).range(1..=512))]
     samples: u32,
-    /// Incluye la última pose del clip y reproduce el GIF solo una vez.
+    /// Include the final pose and play the GIF once.
     #[arg(long)]
     once: bool,
-    /// Mantén la silueta centrada horizontalmente cuando el modelo se desplaza.
+    /// Keep the silhouette horizontally centered as the model moves.
     #[arg(long)]
     center_x: bool,
-    /// Fotograma inicial en la escala temporal de Blender.
+    /// Start frame on the Blender timeline.
     #[arg(long, allow_hyphen_values = true)]
     start: Option<f64>,
-    /// Fotograma final en la escala temporal de Blender.
+    /// End frame on the Blender timeline.
     #[arg(long, allow_hyphen_values = true)]
     end: Option<f64>,
+    /// Select key poses or sample at regular intervals.
     #[arg(long,value_enum,default_value_t=Sampling::Adaptive)]
     sampling: Sampling,
 }
@@ -120,18 +121,18 @@ impl Bake {
     fn validate(&self) -> Result<()> {
         ensure!(
             self.yaw.is_finite() && (-90.0..=90.0).contains(&self.elevation),
-            "Ángulo de cámara inválido"
+            "Invalid camera angle. Use a finite yaw and an elevation between -90 and 90 degrees."
         );
         ensure!(
             (0.0..0.49).contains(&self.padding),
-            "El margen debe estar entre 0 y 0.49"
+            "Padding must be at least 0 and less than 0.49."
         );
         ensure!(
             self.frames > 0
                 && self.frames <= 256
                 && (16..=2048).contains(&self.size)
                 && self.size as u64 * self.size as u64 * self.frames as u64 <= 64 * 1024 * 1024,
-            "La captura supera el límite de 64 megapíxeles. Reduce el tamaño o los cuadros."
+            "The capture exceeds 64 megapixels. Reduce the cell size or frame count."
         );
         Ok(())
     }
@@ -151,9 +152,9 @@ fn run() -> Result<()> {
             let capture = blender::capture(job, |event| {
                 match event {
                     blender::Event::Catalog(catalog) => {
-                        eprintln!("{} clips disponibles", catalog.clips.len())
+                        eprintln!("Available clips: {}", catalog.clips.len())
                     }
-                    blender::Event::Rendered(i, n) => eprintln!("Captura {i}/{n}"),
+                    blender::Event::Rendered(i, n) => eprintln!("Captured frame {i}/{n}"),
                 }
                 true
             })?;
@@ -164,7 +165,7 @@ fn run() -> Result<()> {
         Command::Gui { model } => return ui::open(model),
         #[cfg(not(feature = "desktop"))]
         Command::Gui { .. } => anyhow::bail!(
-            "Ejecutable sin GPUI. Recompila con las funciones predeterminadas o usa bake/inspect."
+            "This build has no desktop editor. Use bake or inspect, or rebuild with default features."
         ),
     };
     println!("{result}");

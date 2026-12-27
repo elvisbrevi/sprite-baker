@@ -208,7 +208,7 @@ impl Editor {
                 }
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.display(self.current.clone(), cx);
-                    self.status("El proceso de captura terminó inesperadamente".into(), true);
+                    self.status("The capture process stopped unexpectedly.".into(), true);
                 }
                 Err(mpsc::TryRecvError::Empty) => {}
             }
@@ -252,27 +252,38 @@ impl Editor {
             multiple: false,
             prompt: Some(
                 if folder {
-                    "Elegir carpeta"
+                    "Choose folder"
                 } else {
-                    "Abrir modelo"
+                    "Open model"
                 }
                 .into(),
             ),
         });
-        cx.spawn(async move |this,cx|{
-            let response=selection.await;
-            let _=this.update(cx,|v,cx|{
+        cx.spawn(async move |this, cx| {
+            let response = selection.await;
+            let _ = this.update(cx, |v, cx| {
                 match response {
-                    Ok(Ok(Some(paths)))=>if let Some(path)=paths.into_iter().next(){
-                        if folder{v.out=path;v.status("Carpeta seleccionada".into(),false)}
-                        else{v.open_model(path,cx);}
-                    },
-                    Ok(Ok(None))=>{},
-                    _=>v.status("No se pudo abrir el selector del sistema. Puedes arrastrar un modelo o carpeta aquí.".into(),true)
+                    Ok(Ok(Some(paths))) => {
+                        if let Some(path) = paths.into_iter().next() {
+                            if folder {
+                                v.out = path;
+                                v.status("Folder selected".into(), false)
+                            } else {
+                                v.open_model(path, cx);
+                            }
+                        }
+                    }
+                    Ok(Ok(None)) => {}
+                    _ => v.status(
+                        "Could not open the file picker. Drop a model or folder here instead."
+                            .into(),
+                        true,
+                    ),
                 }
                 cx.notify();
             });
-        }).detach();
+        })
+        .detach();
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
@@ -282,7 +293,7 @@ impl Editor {
         let capture = self.current.clone();
         let (out, format, columns) = (self.out.clone(), self.format, self.columns);
         self.writing = true;
-        self.status("Guardando archivos…".into(), false);
+        self.status("Saving files…".into(), false);
         let task = cx
             .background_executor()
             .spawn(async move { export::write(&capture, &out, &[format], Some(columns), None) });
@@ -292,13 +303,10 @@ impl Editor {
                 v.writing = false;
                 match result {
                     Ok(manifest) => {
-                        v.status(
-                            format!("Guardado en {}", manifest.files[0].display()),
-                            false,
-                        );
+                        v.status(format!("Saved to {}", manifest.files[0].display()), false);
                         v.saved = Some(manifest.files[0].clone());
                     }
-                    Err(e) => v.status(format!("Error al exportar: {e:#}"), true),
+                    Err(e) => v.status(format!("Export failed: {e:#}"), true),
                 }
                 cx.notify();
             });
@@ -331,7 +339,7 @@ impl Editor {
             text.push_str(" --center-x");
         }
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.status("Comando para la terminal copiado".into(), false);
+        self.status("CLI command copied to clipboard".into(), false);
     }
 }
 
@@ -341,7 +349,7 @@ pub fn open(model: Option<PathBuf>) -> Result<()> {
     #[cfg(target_os = "linux")]
     anyhow::ensure!(
         std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some(),
-        "No hay una pantalla disponible. Usa inspect o bake para trabajar desde la terminal."
+        "No display available. Use inspect or bake from the terminal."
     );
     let temp = tempfile::tempdir()?;
     let demos = gallery::gallery(temp.path())?;
