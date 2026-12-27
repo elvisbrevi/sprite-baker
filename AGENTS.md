@@ -1,0 +1,9 @@
+# Extraer sprites con Sprite Baker
+
+Cuando te pidan extraer una animación de un modelo, utiliza la CLI sin abrir una ventana. Ejecuta `sprite-baker` si está instalado o `./sprite-baker` si estás en la carpeta del paquete. En el repositorio puedes sustituir ese prefijo por `cargo run --locked --quiet --no-default-features --`. Blender debe estar en PATH o en la variable BLENDER.
+
+1. Ejecuta `sprite-baker inspect "ruta/modelo.glb"` y lee `clips` en el JSON de stdout. Elige la pista que corresponde al pedido. Si hay varias candidatas válidas, usa los nombres exactos y el contexto del pedido para resolverlas. Si sigue habiendo ambigüedad, presenta las opciones.
+2. Usa `bake` con el número de cuadros solicitado. Por ejemplo, para «extrae la carrera de Courier en una hoja de 8 cuadros con un GIF» usa `sprite-baker bake examples/courier.glb --clip Run --frames 8 --columns 4 --yaw 32 --elevation 9 --format png,gif --out output/courier-run`.
+3. Usa `--once` para incluir la pose final en acciones de una sola ejecución, `--center-x` si necesita correr en el sitio, y `--yaw` y `--elevation` para corregir la orientación. El modo predeterminado detecta poses clave. Si se pide una cadencia uniforme utiliza `--sampling uniform`. Para una pose fija usa `--frames 1 --start N`.
+4. Elige un destino que preserve versiones que deban conservarse. Pide todos los formatos en una sola orden separados por comas. `gif` es animado, `gif-sheet` es una imagen fija, `frames` produce PNG individuales. También existen `png`, `webp` y `jpg`.
+5. Comprueba el código de salida, la longitud de `frames`, las dimensiones y la orientación de la hoja. Devuelve los archivos de `files` y el JSON de `manifest`. El progreso se escribe en stderr. Ante un fallo de importación, informa del mensaje de Blender y del formato del modelo.

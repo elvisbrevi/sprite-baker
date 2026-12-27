@@ -1,0 +1,47 @@
+{
+  "job": {
+    "model": "examples/courier.glb",
+    "clip": "Run",
+    "frames": 8,
+    "size": 320,
+    "yaw": 32.0,
+    "elevation": 9.0,
+    "padding": 0.06,
+    "samples": 6,
+    "once": false,
+    "center_x": false,
+    "start": null,
+    "end": null,
+    "sampling": "adaptive"
+  },
+  "catalog": {
+    "fps": 24.0,
+    "clips": [
+      {
+        "name": "Run",
+        "start": 1.0,
+        "end": 21.0
+      },
+      {
+        "name": "Idle",
+        "start": 1.0,
+        "end": 49.0
+      },
+      {
+        "name": "Jump",
+        "start": 1.0,
+        "end": 31.0
+      }
+    ]
+  },
+  "times": [
+    1.0,
+    3.9166666666666665,
+    7.25,
+    9.75,
+    11.833333333333334,
+    13.916666666666666,
+    16.0,
+    18.083333333333332
+  ]
+}
