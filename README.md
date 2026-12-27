@@ -1,88 +1,194 @@
-# Sprite Baker
+<h1 align="center">Sprite Baker</h1>
 
-Convierte un clip 3D en una animación 2D desde un editor Rust + GPUI o una terminal. Blender evalúa la animación y renderiza una cámara ortográfica con fondo transparente. Rust selecciona las poses, calcula los tiempos y compone los archivos.
+<p align="center">
+  <strong>Crea sprites 2D a partir de animaciones 3D.</strong><br>
+  Elige el ángulo y el número de cuadros. Sprite Baker selecciona las poses y conserva el ritmo del clip.
+</p>
 
-![Sprite Baker con el clip Run de Courier](docs/editor.png)
+<p align="center">
+  <a href="assets/courier.png"><img src="docs/demos/courier-Run.gif" width="26%" alt="Courier corriendo en ocho cuadros. Abrir la hoja PNG"></a>
+  <a href="docs/demos/rover-Jump.png"><img src="docs/demos/rover-Jump.gif" width="29%" alt="Rover saltando en ocho cuadros. Abrir la hoja PNG"></a>
+  <a href="assets/fox.png"><img src="docs/demos/fox-Run.gif" width="29%" alt="Fox corriendo en ocho cuadros. Abrir la hoja PNG"></a>
+  <br>
+  <sub>Ocho cuadros por animación. Haz clic en cada GIF para abrir su hoja PNG.</sub>
+</p>
 
-## Empezar
+<p align="center">
+  <a href="#inicio-rápido">Inicio</a> ·
+  <a href="#terminal-y-agentes">CLI y agentes</a> ·
+  <a href="#modelos-de-ejemplo">Modelos</a> ·
+  <a href="#formatos-de-salida">Formatos</a>
+</p>
 
-En el paquete para Linux x86-64, descomprime los archivos y ejecuta `./sprite-baker`. Incluye el editor, la CLI y tres ejemplos precalculados. Para importar o volver a capturar necesitas **Blender**. Se ha probado con Blender 5.3.1 y Rust 1.100 en Ubuntu 24.04. El ejecutable incluye el puente Python y usa el intérprete y NumPy de Blender.
+## El editor en acción
 
-Para compilar desde el código fuente con Rust estable y Cargo, en Ubuntu instala las bibliotecas nativas si faltan.
+Reproduce la carrera de Courier, revisa las ocho poses en **Hoja** y activa **Fondo** para comprobar la transparencia antes de exportar. La cuadrícula solo aparece en el visor.
+
+[![Demostración del editor GPUI. Courier corre, la vista cambia a una hoja de cuatro columnas, se exporta el PNG y se reproduce la carrera de Fox.](docs/demos/editor.gif)](docs/editor.png)
+
+[Ver captura a tamaño completo](docs/editor.png) · [Abrir el PNG exportado](assets/courier.png) · [Ver el GIF de la carrera](docs/demos/courier-Run.gif)
+
+## Inicio rápido
+
+El editor está escrito en **Rust y GPUI**. Puedes reproducir y exportar los tres ejemplos incluidos sin instalar Blender. Para importar tus modelos o cambiar la captura, instala **Blender** y comprueba que `blender --version` funciona en la terminal.
+
+Si tienes Rust estable y Cargo, abre la carpeta del repositorio y ejecuta el editor.
 
 ```sh
-sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libfontconfig1-dev libfreetype-dev libwayland-dev libvulkan1
 cargo run --locked
 ```
 
-El editor usa X11 o Wayland en Linux. Si el sistema no dispone de un portal de archivos, arrastra el modelo a la ventana o pega la ruta con Ctrl+V. Puedes indicar otra instalación de Blender con la variable `BLENDER`.
+Si tienes el **paquete para Linux x86-64**, descomprímelo y ejecuta `./sprite-baker` dentro de la carpeta extraída.
+
+<details>
+<summary>Dependencias de Linux y ruta de Blender</summary>
+
+Probado con Ubuntu 24.04, Rust 1.100 y Blender 5.3.1. El editor usa X11 o Wayland. Para compilar en Ubuntu, instala las bibliotecas que te falten.
+
+```sh
+sudo apt install build-essential pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+  libxcb1-dev libfontconfig1-dev libfreetype-dev libwayland-dev libvulkan1
+```
+
+Si Blender está fuera de `PATH`, indica dónde está el ejecutable. Sprite Baker usa el intérprete de Python y NumPy que incluye Blender.
 
 ```sh
 export BLENDER=/ruta/al/ejecutable/blender
 cargo run --locked -- gui examples/fox.glb
 ```
 
-### Editor
+Si el selector de archivos de Linux no está disponible, arrastra un modelo a la ventana o pega su ruta con <kbd>Ctrl</kbd> + <kbd>V</kbd>.
 
-1. Elige **Courier**, **Rover** o **Fox** para probar o usa **Abrir modelo**. Selecciona un clip en **Animaciones**.
-2. Elige la cámara lateral, tres cuartos, frontal, isométrica o cenital. Ajusta el giro y la elevación si el modelo tiene otra orientación. El giro de 0° mira desde −Y hacia +Y, con Z hacia arriba.
-3. Indica el número de cuadros y el método de selección. Desactiva **Bucle** para incluir la pose final. **Centrar en X** compensa el desplazamiento horizontal de la silueta sin eliminar los saltos. Los cambios de captura lanzan Blender en segundo plano. Esc cancela la vista pendiente.
-4. Reproduce con espacio y recorre la secuencia con las flechas o haciendo clic en un cuadro. **Hoja** muestra la distribución final. **Fondo** cambia solo el visor.
-5. Elige el formato, el tamaño de celda y las columnas. Haz clic en la ruta inferior o arrastra una carpeta para cambiar el destino. **Exportar** o Ctrl+S guarda la selección y el JSON. **Copiar comando CLI** copia la orden equivalente para un shell POSIX.
+</details>
 
-Cada combinación de modelo y clip usa el mismo nombre base. Exportar otra vez en la misma carpeta sustituye los archivos del mismo nombre. Usa carpetas separadas para distintas versiones. En las secuencias de PNG individuales, consulta la lista de archivos del JSON si la carpeta ya contenía una captura más larga.
+### Tu primera hoja de sprites
 
-### Terminal y agentes
+1. **Abre el modelo.** Elige un ejemplo o arrastra tu archivo. En **Animaciones**, selecciona el clip que quieres extraer.
+2. **Encuadra la escena.** Prueba las vistas lateral, frontal, tres cuartos, isométrica o cenital. Ajusta el giro y la elevación. Activa **Centrar en X** si quieres que el personaje corra en el sitio sin perder la altura de los saltos.
+3. **Elige las poses.** Indica la cantidad de cuadros. Usa **Poses clave** para captar los cambios de movimiento o **Uniforme** para tomar muestras a intervalos regulares. Desactiva **Bucle** para incluir la última pose de una acción.
+4. **Revisa y exporta.** Elige el tamaño de celda, las columnas y el formato. Haz clic en la ruta inferior o arrastra una carpeta para elegir el destino. **Exportar** guarda las imágenes y el manifiesto JSON.
 
-Para instalar únicamente la CLI, sin las dependencias de escritorio ni un servidor gráfico, ejecuta `cargo install --path . --locked --no-default-features`. Para instalar ambas interfaces, omite `--no-default-features`. También puedes usar `cargo run --locked --no-default-features --` en lugar de `sprite-baker`. En el paquete descargado usa `./sprite-baker`.
+<details>
+<summary>Atajos de teclado</summary>
+
+| Acción | Teclas |
+| --- | --- |
+| Reproducir o pausar | <kbd>Espacio</kbd> |
+| Cambiar de cuadro | <kbd>←</kbd> <kbd>→</kbd> |
+| Cancelar la captura | <kbd>Esc</kbd> |
+| Abrir modelo | <kbd>Ctrl</kbd> + <kbd>O</kbd> |
+| Exportar | <kbd>Ctrl</kbd> + <kbd>S</kbd> |
+
+</details>
+
+## Terminal y agentes
+
+> Extrae la carrera de Courier en ocho cuadros, en vista de tres cuartos. Guarda una hoja PNG de cuatro columnas y un GIF animado.
+
+Instala la CLI con `cargo install --path . --locked --no-default-features`. Funciona sin servidor gráfico. Si ya tienes el paquete de Linux, sustituye `sprite-baker` por `./sprite-baker`. Para instalar también el editor con Cargo, omite `--no-default-features`.
 
 ```sh
 sprite-baker inspect examples/courier.glb
+
 sprite-baker bake examples/courier.glb --clip correr --frames 8 --columns 4 \
   --size 320 --yaw 32 --elevation 9 --format png,gif --out output/carrera
-
-sprite-baker bake examples/rover.blend --clip salto --once --frames 7 \
-  --size 192 --yaw 42 --elevation 12 --format png,frames --out output/salto
-
-sprite-baker bake examples/fox.glb --clip Idle --sampling uniform \
-  --frames 12 --fps 8 --format webp,gif --out output/reposo
 ```
 
-`inspect` devuelve los nombres, los rangos y los FPS. `bake` escribe un manifiesto JSON en stdout y en disco. Los mensajes de avance y los errores van a stderr. Un error produce un código de salida distinto de cero. Los nombres exactos tienen prioridad. Se aceptan equivalentes habituales en español e inglés y se rechazan coincidencias ambiguas. Si omites `--clip` se usa la primera entrada de `inspect`.
+En `output/carrera/` encontrarás **courier-Run.png** (1280 × 640 px), **courier-Run.gif** y **courier-Run.json**. La hoja se lee de izquierda a derecha y de arriba abajo.
 
-El manifiesto contiene la cámara, los archivos, las columnas, las filas y, por cuadro, `x`, `y`, `w`, `h`, `source_frame` y `duration_ms`. El origen del atlas está arriba a la izquierda. El orden es de izquierda a derecha y de arriba abajo. La última fila puede tener celdas vacías. Los rectángulos describen el atlas incluso si solo se pidió un GIF animado.
+![Ocho poses de Courier en dos filas de cuatro celdas transparentes](assets/courier.png)
 
-| Valor de `--format` | Archivo |
+**¿Ya ajustaste la cámara en el editor?** Usa **Copiar comando CLI** para repetir la captura desde un shell POSIX. [AGENTS.md](AGENTS.md) explica cómo seleccionar el clip y verificar los archivos desde un agente de IA.
+
+<details>
+<summary>Cómo interpretar la respuesta JSON</summary>
+
+`inspect` devuelve los clips, sus rangos y los FPS. Los nombres exactos tienen prioridad. El comando acepta equivalentes habituales como `correr` para `Run` o `salto` para `Jump`. Si hay varias coincidencias, usa el nombre exacto. Si omites `--clip`, se usa la primera entrada.
+
+`bake` escribe el manifiesto en disco y en la salida estándar. El progreso y los errores van a `stderr`. Un error produce un código de salida distinto de cero. El manifiesto incluye la cámara, los archivos, las columnas, las filas y una entrada por cuadro. Esta es la primera de la carrera de Courier.
+
+```json
+{
+  "x": 0, "y": 0, "w": 320, "h": 320,
+  "source_frame": 1.0,
+  "duration_ms": 122
+}
+```
+
+Las coordenadas parten de la esquina superior izquierda de la hoja. La última fila puede tener celdas vacías. Los rectángulos describen la hoja incluso si solo pediste un GIF animado. Usa `duration_ms` para reproducir la secuencia con su ritmo original.
+
+</details>
+
+## Modelos de ejemplo
+
+Puedes editar los tres modelos originales en Blender. Los clips con enlace abren los GIF de la portada.
+
+| Modelo | Archivos 3D | Clips |
+| --- | --- | --- |
+| **Courier** | [GLB](examples/courier.glb) · [BLEND](examples/courier.blend) | [Run](docs/demos/courier-Run.gif), Jump, Idle |
+| **Rover** | [GLB](examples/rover.glb) · [BLEND](examples/rover.blend) | Drive, [Jump](docs/demos/rover-Jump.gif), Idle |
+| **Fox** | [GLB](examples/fox.glb) · [BLEND](examples/fox.blend) | [Run](docs/demos/fox-Run.gif), Idle |
+
+<details>
+<summary>Reproducir las capturas de Rover y Fox</summary>
+
+```sh
+sprite-baker bake examples/rover.glb --clip salto --frames 8 --columns 4 \
+  --size 320 --yaw 42 --elevation 12 --format png,gif --out output/salto
+
+sprite-baker bake examples/fox.glb --clip Run --frames 8 --columns 4 \
+  --size 256 --yaw 18 --elevation 6 --format png,gif --out output/zorro
+```
+
+Para reproducir el salto una sola vez e incluir el aterrizaje final, añade `--once`. Para fijar la cadencia de una animación, por ejemplo a 8 FPS, añade `--fps 8`.
+
+</details>
+
+## Formatos de salida
+
+Combina varios formatos en una sola captura con `--format png,gif,frames`.
+
+| Opción | Resultado |
 | --- | --- |
 | `png` | Hoja RGBA con transparencia |
-| `jpg` o `jpeg` | Hoja sobre blanco |
+| `jpg` o `jpeg` | Hoja JPEG sobre fondo blanco |
 | `webp` | Hoja WebP sin pérdida |
-| `gif` | Animación con los tiempos de cada pose |
-| `gif-sheet` | Hoja GIF de una sola imagen |
+| `gif` | GIF animado con la duración de cada pose |
+| `gif-sheet` | GIF estático con toda la hoja |
 | `frames` | Un PNG transparente por cuadro |
 
-GIF reduce los colores a una paleta y la transparencia a un bit. Los tiempos se redondean a centésimas de segundo. Con `--fps` puedes imponer una cadencia fija. Usa `--start` y `--end` para recortar el rango en fotogramas de Blender. Con `--frames 1 --start 10` puedes tomar una pose fija. Consulta `sprite-baker bake --help` para el resto de las opciones.
+GIF usa una paleta limitada, transparencia de un bit e intervalos de centésimas de segundo. Para conservar bordes semitransparentes, elige PNG o WebP.
 
-## Cómo se eligen las poses
+> **Guarda cada variante en su propia carpeta.** El nombre base depende del modelo y del clip. Otra exportación con el mismo nombre reemplaza esos archivos. Para secuencias de PNG, consulta `files` en el JSON si la carpeta ya contenía una captura más larga.
 
-- **Poses clave** (`adaptive`) evalúa una secuencia densa con subfotogramas. Proyecta 192 vértices de las mallas deformadas al plano de cámara y compara el movimiento real con la interpolación de los extremos. Divide los intervalos con mayor error y pondera también su duración para distribuir las capturas. Puede encontrar el punto más alto de un salto aunque el personaje empiece y termine en la misma pose.
-- **Uniforme** (`uniform`) toma muestras equidistantes. Es útil para animaciones de materiales sin cambios geométricos o si la topología de la malla varía.
-- La cámara se calcula una sola vez a partir de los límites de las poses analizadas. Solo se renderizan los cuadros elegidos. En un bucle se excluye el extremo final para evitar repetir la primera pose. Con `--once` se conservan ambos extremos si hay al menos dos cuadros.
-- El límite es de 1 a 256 cuadros y 16 a 2048 píxeles por celda, hasta 64 megapíxeles de capturas. La CLI permite aumentar `--samples` para reducir el ruido de Cycles. El tiempo de captura depende de la complejidad del modelo, el equipo, la resolución y el número de muestras.
+## Referencia técnica
 
-## Modelos y alcance
+<details>
+<summary>Selección de poses, cámara y límites</summary>
 
-| Ejemplo original | Animaciones |
-| --- | --- |
-| [Courier](examples/courier.blend), robot humanoide | Run, Jump, Idle |
-| [Rover](examples/rover.blend), vehículo todoterreno | Drive, Jump, Idle |
-| [Fox](examples/fox.blend), zorro | Run, Idle |
+**Poses clave** (`--sampling adaptive`) evalúa una secuencia densa con subfotogramas. Proyecta 192 vértices de las mallas deformadas al plano de cámara y compara su movimiento con la interpolación entre los extremos. Divide los intervalos con mayor error y pondera su duración. Así puede detectar el punto más alto de un salto aunque la acción empiece y termine en la misma pose.
 
-Cada ejemplo también tiene una versión GLB en `examples/`. El importador admite GLB/glTF, BLEND, FBX, Alembic y USD/USDA/USDC/USDZ mediante los operadores de Blender. OBJ, STL y PLY sirven para capturas estáticas. Para otros formatos, convierte el modelo a GLB o guárdalo como BLEND con la animación incluida. Mantén las texturas y los archivos vinculados disponibles.
+**Uniforme** (`--sampling uniform`) toma muestras equidistantes. Es útil si la topología cambia o si la animación afecta a los materiales sin mover la geometría.
 
-La compatibilidad depende de los importadores, los materiales y la estructura de las pistas. Se detectan pistas NLA, acciones activas, tomas FBX y acciones individuales compatibles con un único esqueleto. Para clips que dependen de varias pistas simultáneas, física o restricciones, utiliza la línea de tiempo `@scene` de un BLEND y el rango deseado. La captura encuadra todas las mallas visibles y aplica iluminación de estudio. Desactiva los decorados que no deban aparecer. Los scripts de inicio automático se deshabilitan. Los rigs que los necesitan pueden requerir hornear la animación antes de exportar.
+La cámara ortográfica mantiene una escala común a partir de los límites de las poses analizadas. El giro de 0° mira desde −Y hacia +Y, con Z hacia arriba. Solo se renderizan los cuadros elegidos. En bucle se excluye el extremo final para evitar repetir la primera pose. Con `--once` se incluyen ambos extremos si hay al menos dos cuadros.
 
-## Desarrollo y verificación
+Usa `--start` y `--end` para recortar el rango en fotogramas de Blender. Para una pose fija prueba `--frames 1 --start 10`. Se admiten de 1 a 256 cuadros y celdas de 16 a 2048 px, hasta 64 megapíxeles de capturas. Aumentar `--samples` reduce el ruido de Cycles y alarga el renderizado. Consulta `sprite-baker bake --help` para ver todas las opciones.
+
+</details>
+
+<details>
+<summary>Importación de modelos y compatibilidad</summary>
+
+El puente de Blender admite GLB/glTF, BLEND, FBX, Alembic y USD/USDA/USDC/USDZ. OBJ, STL y PLY sirven para capturas estáticas. Para otros formatos, convierte el modelo a GLB o guárdalo como BLEND con su animación. Conserva las texturas y los archivos vinculados.
+
+La compatibilidad depende de los importadores, los materiales y la estructura de las pistas. Se detectan pistas NLA, acciones activas, tomas FBX y acciones individuales compatibles con un único esqueleto. Si un clip combina varias pistas, física o restricciones, utiliza la línea de tiempo `@scene` de un BLEND con el rango deseado.
+
+La captura encuadra las mallas visibles y aplica iluminación de estudio. Oculta los decorados que no deban aparecer. Los scripts de inicio automático se deshabilitan. Si tu rig depende de ellos, puede que necesites hornear la animación antes de exportar.
+
+</details>
+
+<details>
+<summary>Desarrollo, pruebas y regeneración de ejemplos</summary>
 
 ```sh
 cargo fmt --check
@@ -92,9 +198,13 @@ cargo test --locked -- --include-ignored
 cargo test --locked --no-default-features -- --include-ignored
 ```
 
-Los dos últimos comandos ejecutan las pruebas reales con Blender y verifican tamaños, transparencia, imágenes distintas y cantidad de cuadros de ambos tipos de GIF. Para regenerar los modelos y las vistas incluidas, desde la raíz del proyecto ejecuta lo siguiente con Blender y la CLI instalados. Esto reemplaza los ejemplos originales y sus vistas.
+Los dos últimos comandos usan Blender para verificar dimensiones, transparencia, poses distintas y cantidad de cuadros de los GIF animados y estáticos.
+
+Con Blender y la CLI instalados, ejecuta estas órdenes desde la raíz del proyecto para reemplazar los modelos de ejemplo y las vistas precalculadas del editor.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 -P blender/examples.py
 python3 blender/previews.py sprite-baker
 ```
+
+</details>
