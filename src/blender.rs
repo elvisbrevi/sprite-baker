@@ -1,7 +1,7 @@
 use crate::{Bake, Catalog, Clip, motion};
 use anyhow::{Context, Result, bail, ensure};
 use image::RgbaImage;
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
 use std::{
     fs,
@@ -22,6 +22,14 @@ pub struct Capture {
     pub end: f64,
     pub clip: String,
     pub catalog: Catalog,
+    pub framing: Option<Framing>,
+}
+
+/// Where the model's world origin lands in each cell, and the scale.
+#[derive(Deserialize)]
+pub struct Framing {
+    pub pixels_per_unit: f64,
+    pub origins: Vec<[f64; 2]>,
 }
 
 fn resolve<'a>(catalog: &'a Catalog, requested: Option<&str>) -> Result<&'a Clip> {
@@ -54,9 +62,10 @@ fn resolve<'a>(catalog: &'a Catalog, requested: Option<&str>) -> Result<&'a Clip
         .iter()
         .filter(|clip| {
             let lower = clip.name.to_lowercase();
-            lower
-                .split(|ch: char| !ch.is_alphanumeric())
-                .any(|part| part == normalized || aliases.is_some_and(|set| set.contains(&part)))
+            lower.split(|ch: char| !ch.is_alphanumeric()).any(|part| {
+                !part.is_empty()
+                    && (part == normalized || aliases.is_some_and(|set| set.contains(&part)))
+            })
         })
         .collect();
     let list = clips
@@ -71,6 +80,43 @@ fn resolve<'a>(catalog: &'a Catalog, requested: Option<&str>) -> Result<&'a Clip
             bail!("Multiple clips match '{name}'. Choose an exact clip name from this list: {list}")
         }
     }
+}
+
+// Every clip is measured at the same instants whatever the job captures, so
+// bakes with other frame counts or trims still get the exact same framing.
+// Those instants include every whole frame, where the poses are keyed.
+const FIT_STEPS: usize = 48;
+
+fn instants(clip: &Clip) -> Vec<f64> {
+    let frames = ((clip.end - clip.start).ceil() as usize).max(1);
+    motion::evenly(clip.start, clip.end, frames * FIT_STEPS.div_ceil(frames))
+}
+
+/// The clips that decide the framing. Always includes the captured one. Empty
+/// without --fit.
+fn shared<'a>(catalog: &'a Catalog, fit: &[String], own: &'a Clip) -> Result<Vec<&'a Clip>> {
+    let mut clips = if fit == ["all"] {
+        // The scene timeline is not a clip of its own.
+        catalog
+            .clips
+            .iter()
+            .filter(|c| c.name != "@scene")
+            .collect()
+    } else {
+        fit.iter()
+            .map(|name| resolve(catalog, Some(name)))
+            .collect::<Result<Vec<_>>>()?
+    };
+    if !fit.is_empty() && !clips.iter().any(|c| c.name == own.name) {
+        // With a list, adding it here would give this bake a framing of its own.
+        ensure!(
+            fit == ["all"],
+            "Add '{}' to --fit. Clips that share a framing must all be in the list.",
+            own.name
+        );
+        clips.push(own);
+    }
+    Ok(clips)
 }
 
 fn read<T: DeserializeOwned>(dir: &Path, file: &str) -> Result<T> {
@@ -196,7 +242,11 @@ pub fn capture(mut job: Bake, mut progress: impl FnMut(Event) -> bool) -> Result
                 ensure!(progress(Event::Catalog(&catalog)), "Capture canceled");
                 clip = selected.name.clone();
                 frames = motion::candidates(&job, selected.start, selected.end)?;
-                send(stdin, &json!({"name":clip,"frames":frames}))?;
+                let fit: Vec<_> = shared(&catalog, &job.fit, selected)?
+                    .into_iter()
+                    .map(|c| (&c.name, instants(c)))
+                    .collect();
+                send(stdin, &json!({"name":clip,"frames":frames,"fit":fit}))?;
             }
             "motion" => {
                 let data: Vec<Vec<f32>> = read(dir, "motion.json")?;
@@ -240,6 +290,7 @@ pub fn capture(mut job: Bake, mut progress: impl FnMut(Event) -> bool) -> Result
         end: *frames.last().unwrap(),
         clip,
         catalog,
+        framing: Some(read(dir, "framing.json")?),
     })
 }
 
@@ -269,5 +320,48 @@ mod tests {
         });
         assert!(resolve(&cat, Some("correr")).is_err());
         assert!(resolve(&cat, Some("Fast run")).is_ok());
+    }
+
+    #[test]
+    fn shared_framing_includes_the_captured_clip_once() {
+        let clip = |name: &str| Clip {
+            name: name.into(),
+            start: 0.,
+            end: 10.,
+        };
+        let cat = Catalog {
+            fps: 24.,
+            clips: ["Run", "Jump", "Idle", "@scene"].map(clip).into(),
+        };
+        let names = |fit: &[&str]| -> Vec<&str> {
+            let fit: Vec<_> = fit.iter().map(|s| s.to_string()).collect();
+            let clips = shared(&cat, &fit, &cat.clips[0]).unwrap();
+            clips.iter().map(|c| c.name.as_str()).collect()
+        };
+        assert!(names(&[]).is_empty());
+        assert_eq!(names(&["all"]), ["Run", "Jump", "Idle"]);
+        assert_eq!(names(&["salto", "Run"]), ["Jump", "Run"]);
+        assert!(shared(&cat, &["Idle".into()], &cat.clips[0]).is_err());
+        assert_eq!(
+            shared(&cat, &["all".into()], &cat.clips[3]).unwrap().len(),
+            4
+        );
+        // What a trailing comma leaves is not @scene.
+        assert!(resolve(&cat, Some("")).is_err());
+    }
+
+    #[test]
+    fn framing_samples_every_whole_frame() {
+        let sampled = |start, end| {
+            let name = "Run".into();
+            instants(&Clip { name, start, end })
+        };
+        for (end, count) in [(11., 51), (101., 101), (1., 49)] {
+            let times = sampled(1., end);
+            assert_eq!(times.len(), count);
+            for frame in 1..=end as usize {
+                assert!(times.iter().any(|t| (t - frame as f64).abs() < 1e-6));
+            }
+        }
     }
 }

@@ -98,6 +98,8 @@ The command writes **courier-Run.png** (1280 × 640 px), **courier-Run.gif**, an
 
 ![Eight poses from Courier’s run in two rows of four transparent cells](assets/courier.png)
 
+**Baking several clips of one character?** Each bake zooms in on its own clip, so a jump ends up smaller than a run. Add `--fit all`, or a list such as `--fit Idle,Run,Jump`, to give every sheet the same scale and origin. The list must include every clip you bake with it.
+
 **Already set up the camera in the editor?** Click **Copy CLI command** to repeat the capture in a POSIX shell. [AGENTS.md](AGENTS.md) explains how an AI agent can select a clip and verify the output.
 
 <details>
@@ -111,9 +113,12 @@ The command writes **courier-Run.png** (1280 × 640 px), **courier-Run.gif**, an
 {
   "x": 0, "y": 0, "w": 320, "h": 320,
   "source_frame": 1.0,
-  "duration_ms": 122
+  "duration_ms": 122,
+  "origin": [159.3, 293.6]
 }
 ```
+
+`origin` is where the model's origin falls inside the cell, in pixels from its top-left corner. `pixels_per_unit`, at the top of the manifest, converts pixels to model units. Use both to draw every clip at the right size with its feet in the same place. With `--center-x`, `origin` still follows the model's movement, so use the one from the first frame for the whole clip.
 
 Coordinates start at the top-left corner of the sheet. The final row may contain empty cells. The rectangles describe the sheet layout even when you request only an animated GIF. Use `duration_ms` to play the sequence at its original pace.
 
@@ -170,7 +175,7 @@ GIF uses a limited palette, one-bit transparency, and timing in hundredths of a 
 
 **Uniform** (`--sampling uniform`) takes evenly spaced samples. Try this mode if the mesh topology changes or if animated materials change without moving the geometry.
 
-The orthographic camera uses one scale across the sampled poses. At 0° yaw it looks from −Y toward +Y, with Z pointing up. Only the selected frames are rendered. Loops skip the final endpoint to avoid duplicating the first pose. With `--once`, a capture of two or more frames includes both endpoints.
+The orthographic camera uses one scale across the sampled poses. With `--fit`, it uses every frame of each listed clip instead, so separate bakes match as long as they share the list, the size, the padding, `--center-x`, and the view. The bake fails if `--start` or `--end` reaches poses outside that framing. At 0° yaw it looks from −Y toward +Y, with Z pointing up. Only the selected frames are rendered. Loops skip the final endpoint to avoid duplicating the first pose. With `--once`, a capture of two or more frames includes both endpoints.
 
 Use `--start` and `--end` to trim the clip in Blender frames. For a single pose, try `--frames 1 --start 10`. The CLI accepts 1–256 frames and square cells of 16–2048 px, up to 64 megapixels of captured frames. Increasing `--samples` reduces Cycles noise and increases render time. Run `sprite-baker bake --help` for all options.
 

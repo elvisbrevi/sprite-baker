@@ -52,6 +52,10 @@ struct Bake {
     /// Clip name or alias, such as run, jump, or idle.
     #[arg(long, short)]
     clip: Option<String>,
+    /// Clips that share this framing, or all. Separate bakes keep one scale and origin.
+    #[arg(long, value_name = "CLIPS", value_delimiter = ',')]
+    #[serde(default)]
+    fit: Vec<String>,
     /// Number of poses to capture.
     #[arg(long,default_value_t=8,value_parser=clap::value_parser!(u32).range(1..=256))]
     frames: u32,
