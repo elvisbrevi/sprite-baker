@@ -198,6 +198,15 @@ bpy.ops.wm.save_as_mainfile(filepath={model:?})
     // --center-x cancels the travel in the drawing, but not in the origin.
     let travel = origin(&side, 0)[0] - origin(&side, 1)[0];
     assert!((travel - 4. * scale).abs() < 0.2, "{travel}");
+    // Without it, the box starts away from the center of the cell, still on its origin.
+    let mut plain = args("Side", "1", "10", "Up,Side");
+    plain.pop();
+    let plain = cli(&plain);
+    let (x, (left, right, _)) = (origin(&plain, 0)[0], silhouette(&plain));
+    assert!(
+        (x - (left + right) / 2.).abs() < 1.5,
+        "{x} in {left}..{right}"
+    );
     // The scene ends at frame 10, halfway up.
     let error = run(&args("@scene", "8", "20", "@scene"));
     assert!(!error.status.success());
