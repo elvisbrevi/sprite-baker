@@ -144,7 +144,7 @@ def set_time(scene, frame):
     scene.frame_set(base, subframe=frame - base)
 
 
-def measure(scene, basis, samples):
+def measure(scene, basis, samples, skip_hidden=False):
     # Sample actual deformed geometry, including parent transforms and shape keys.
     # Keep corresponding vertices in the same order across samples.
     low = np.full(3, np.inf)
@@ -166,6 +166,8 @@ def measure(scene, basis, samples):
             vertices.foreach_get("co", coords.ravel())
             meshes.append(coords @ transform[:3, :3].T + transform[:3, 3])
         if not meshes:
+            if skip_hidden:
+                continue
             raise ValueError(
                 "No visible meshes found. Check the model and collection visibility settings."
             )
@@ -255,7 +257,7 @@ def run():
     bounds = []
     for name, samples in request["fit"]:
         select(name)
-        bounds += measure(scene, basis, samples)[2:]
+        bounds += measure(scene, basis, samples, skip_hidden=True)[2:]
         load(Path(config["model"]))
         scene = bpy.context.scene
         select = catalogue(scene)[1]
@@ -263,7 +265,7 @@ def run():
     frames = request["frames"]
     features, shifts, *own = measure(scene, basis, frames)
     bounds = bounds or own
-    low, high = np.min(bounds, axis=0), np.max(bounds, axis=0)
+    low, high = np.min(bounds[::2], axis=0), np.max(bounds[1::2], axis=0)
     span = high - low
     if max(span[:2]) <= 1e-8:
         raise ValueError("The geometry has no visible area at this camera angle.")
@@ -276,6 +278,13 @@ def run():
     # Where the world origin lands in each cell, in pixels from the top left.
     scale = config["size"] / camera.data.ortho_scale
     half = config["size"] / 2
+    # Widening the framing here would give this bake a scale of its own.
+    reach = np.abs(np.array(own) - np.array(middle))[:, :2].max() * scale
+    if reach > half + 1:
+        raise ValueError(
+            "The captured poses fall outside the --fit framing. "
+            "Keep --start and --end inside the clip, or bake without --fit."
+        )
     send(
         "framing.json",
         {

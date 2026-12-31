@@ -11,23 +11,24 @@ description: Turn a 3D model into game-ready 2D sprite sheets with the sprite-ba
 
 ```sh
 model=hero.blend
-for clip in $(sprite-baker inspect "$model" | jq -r '.clips[].name'); do
+# @scene is the whole timeline, which every .blend file lists as a clip
+sprite-baker inspect "$model" | jq -r '.clips[].name | select(. != "@scene")' | while IFS= read -r clip; do
   sprite-baker bake "$model" --clip "$clip" --fit all --frames 8 --columns 4 \
     --size 256 --elevation 10 --out sheets
 done
 ```
 
-- `--fit all` keeps one scale and origin across the set. Everything else about the view must also stay the same.
-- Leave a clip out of the list (`--fit Idle,Run`) when its reach would shrink the rest, such as a projectile that crosses the screen. Bake it on its own and scale it with `pixels_per_unit`.
+- `--fit all` keeps one scale and origin across the set. `--size`, `--padding`, `--yaw`, `--elevation`, and `--center-x` must also stay the same.
+- Leave a clip out of the list (`--fit Idle,Run`) when its reach would shrink the rest, such as a projectile that crosses the screen. Bake it without `--fit` and scale it with `pixels_per_unit`.
 - Loops drop the last pose, which repeats the first. Pass `--once` for actions that end somewhere else: a hit, a fall, a death.
 - The default sampling picks uneven moments. If the game plays every frame for the same time, use `--sampling uniform`. Otherwise, use each frame's `duration_ms`.
-- To draw a frame at `feet`, put its `origin` there and divide the cell size by `pixels_per_unit`.
+- To draw a frame at `feet`, put its `origin` there and divide the cell size by `pixels_per_unit`. For a clip that travels and was baked with `--center-x`, use the first frame's `origin` in every cell, or the character slides again.
 
 ## Model for baking
 
 Use `blender/examples.py` as the reference for building and animating models from a script.
 
-- The camera looks from −Y toward +Y. The character faces −Y, with +Z up and its feet at the world origin.
+- The camera looks from −Y toward +Y, with +Z up and the feet at the world origin. A character that faces +X, like the ones in the examples, shows its side at `--yaw 0` and its front at `--yaw 90`, which matches the editor's buttons. One that faces −Y shows its front at `--yaw 0`.
 - Save one NLA track per clip, named after the clip, with every strip starting at frame 1. Mute all but the first.
 - In every clip, key every property that any clip animates, even at its rest value. A property left out keeps whatever value the scene last had.
 - For a drawn look, use emission materials. They need few `--samples` and don't depend on the lights, which are set by the bridge.

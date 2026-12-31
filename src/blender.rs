@@ -62,9 +62,10 @@ fn resolve<'a>(catalog: &'a Catalog, requested: Option<&str>) -> Result<&'a Clip
         .iter()
         .filter(|clip| {
             let lower = clip.name.to_lowercase();
-            lower
-                .split(|ch: char| !ch.is_alphanumeric())
-                .any(|part| part == normalized || aliases.is_some_and(|set| set.contains(&part)))
+            lower.split(|ch: char| !ch.is_alphanumeric()).any(|part| {
+                !part.is_empty()
+                    && (part == normalized || aliases.is_some_and(|set| set.contains(&part)))
+            })
         })
         .collect();
     let list = clips
@@ -83,10 +84,16 @@ fn resolve<'a>(catalog: &'a Catalog, requested: Option<&str>) -> Result<&'a Clip
 
 // Every clip is measured at the same instants whatever the job captures, so
 // bakes with other frame counts or trims still get the exact same framing.
+// Those instants include every whole frame, where the poses are keyed.
 const FIT_STEPS: usize = 48;
 
-/// The clips that decide the framing. Always includes the captured one, so it
-/// is never cropped. Empty without --fit.
+fn instants(clip: &Clip) -> Vec<f64> {
+    let frames = ((clip.end - clip.start).ceil() as usize).max(1);
+    motion::evenly(clip.start, clip.end, frames * FIT_STEPS.div_ceil(frames))
+}
+
+/// The clips that decide the framing. Always includes the captured one. Empty
+/// without --fit.
 fn shared<'a>(catalog: &'a Catalog, fit: &[String], own: &'a Clip) -> Result<Vec<&'a Clip>> {
     let mut clips = if fit == ["all"] {
         // The scene timeline is not a clip of its own.
@@ -101,6 +108,12 @@ fn shared<'a>(catalog: &'a Catalog, fit: &[String], own: &'a Clip) -> Result<Vec
             .collect::<Result<Vec<_>>>()?
     };
     if !fit.is_empty() && !clips.iter().any(|c| c.name == own.name) {
+        // With a list, adding it here would give this bake a framing of its own.
+        ensure!(
+            fit == ["all"],
+            "Add '{}' to --fit. Clips that share a framing must all be in the list.",
+            own.name
+        );
         clips.push(own);
     }
     Ok(clips)
@@ -231,7 +244,7 @@ pub fn capture(mut job: Bake, mut progress: impl FnMut(Event) -> bool) -> Result
                 frames = motion::candidates(&job, selected.start, selected.end)?;
                 let fit: Vec<_> = shared(&catalog, &job.fit, selected)?
                     .into_iter()
-                    .map(|c| (&c.name, motion::evenly(c.start, c.end, FIT_STEPS)))
+                    .map(|c| (&c.name, instants(c)))
                     .collect();
                 send(stdin, &json!({"name":clip,"frames":frames,"fit":fit}))?;
             }
@@ -327,7 +340,28 @@ mod tests {
         };
         assert!(names(&[]).is_empty());
         assert_eq!(names(&["all"]), ["Run", "Jump", "Idle"]);
-        assert_eq!(names(&["salto"]), ["Jump", "Run"]);
-        assert_eq!(names(&["Run", "Idle"]), ["Run", "Idle"]);
+        assert_eq!(names(&["salto", "Run"]), ["Jump", "Run"]);
+        assert!(shared(&cat, &["Idle".into()], &cat.clips[0]).is_err());
+        assert_eq!(
+            shared(&cat, &["all".into()], &cat.clips[3]).unwrap().len(),
+            4
+        );
+        // What a trailing comma leaves is not @scene.
+        assert!(resolve(&cat, Some("")).is_err());
+    }
+
+    #[test]
+    fn framing_samples_every_whole_frame() {
+        let sampled = |start, end| {
+            let name = "Run".into();
+            instants(&Clip { name, start, end })
+        };
+        for (end, count) in [(11., 51), (101., 101), (1., 49)] {
+            let times = sampled(1., end);
+            assert_eq!(times.len(), count);
+            for frame in 1..=end as usize {
+                assert!(times.iter().any(|t| (t - frame as f64).abs() < 1e-6));
+            }
+        }
     }
 }

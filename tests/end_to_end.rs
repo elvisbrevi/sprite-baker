@@ -1,13 +1,18 @@
 //! Run with cargo test --test end_to_end -- --ignored on a host with Blender.
 use image::{AnimationDecoder, codecs::gif::GifDecoder};
-use std::process::Command;
+use serde_json::Value;
+use std::process::{Command, Output};
 use std::{fs::File, io::BufReader};
 
-fn cli(args: &[&str]) -> serde_json::Value {
-    let result = Command::new(std::env::var_os("CARGO_BIN_EXE_sprite-baker").unwrap())
+fn run(args: &[&str]) -> Output {
+    Command::new(std::env::var_os("CARGO_BIN_EXE_sprite-baker").unwrap())
         .args(args)
         .output()
-        .unwrap();
+        .unwrap()
+}
+
+fn cli(args: &[&str]) -> Value {
+    let result = run(args);
     assert!(
         result.status.success(),
         "{}",
@@ -119,23 +124,99 @@ fn fitted_clips_share_scale_and_origin() {
         args.extend(["--size", "64", "--samples", "1", "--out"]);
         args.push(folder.path().to_str().unwrap());
         args.extend(more);
-        let manifest = cli(&args);
-        let scale = manifest["pixels_per_unit"].as_f64().unwrap();
-        (scale, manifest["frames"][0]["origin"].clone())
+        cli(&args)
     };
+    let scale = |bake: &Value| bake["pixels_per_unit"].as_f64().unwrap();
     // The jump goes higher, so on its own it gets a smaller scale.
-    let alone = [
-        bake("Idle", &["--frames", "1"]),
-        bake("Jump", &["--frames", "2"]),
-    ];
-    assert!(alone[0].0 > alone[1].0);
+    let alone = bake("Jump", &["--frames", "2"]);
+    assert!(scale(&bake("Idle", &["--frames", "1"])) > scale(&alone));
+    // The trim leaves the top of the jump out, but not out of the framing.
     let idle = bake("Idle", &["--frames", "1", "--fit", "all"]);
-    let jump = bake("Jump", &["--frames", "3", "--once", "--fit", "all"]);
-    assert_eq!(idle, jump);
-    // The runner stands on the origin: centered and near the bottom.
-    let (x, y) = (jump.1[0].as_f64().unwrap(), jump.1[1].as_f64().unwrap());
-    assert!(
-        (16. ..48.).contains(&x) && (40. ..64.).contains(&y),
-        "{x} {y}"
+    let trim = ["--frames", "1", "--start", "1", "--end", "5"];
+    let jump = bake("Jump", &[&trim[..], &["--fit", "all"]].concat());
+    assert_eq!(scale(&idle), scale(&jump));
+    assert_eq!(idle["frames"][0]["origin"], jump["frames"][0]["origin"]);
+    // Both stand on the origin.
+    for sheet in [&idle, &jump] {
+        let [x, y] = origin(sheet, 0);
+        let (left, right, feet) = silhouette(sheet);
+        assert!((left..right).contains(&x), "{x} outside {left}..{right}");
+        assert!((y - feet).abs() < 2., "origin at {y}, feet at {feet}");
+    }
+}
+
+#[test]
+#[ignore = "requires Blender and Cycles"]
+fn fitted_clips_do_not_leak_poses_or_get_cropped() {
+    let folder = tempfile::tempdir().unwrap();
+    let model = folder.path().join("box.blend");
+    // Up lifts the box and hides it for a moment. Side does not key the height.
+    let script = format!(
+        r#"
+import bpy
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.mesh.primitive_cube_add(size=1)
+box = bpy.context.object
+for name, axis, frames in (("Up", 2, 20), ("Side", 0, 10)):
+    for frame, value in ((1, 0), (frames, 4)):
+        box.location[axis] = value
+        box.keyframe_insert("location", index=axis, frame=frame)
+    if name == "Up":
+        for frame, hidden in ((1, False), (5, True), (7, False)):
+            box.hide_render = hidden
+            box.keyframe_insert("hide_render", frame=frame)
+    data = box.animation_data
+    track = data.nla_tracks.new()
+    track.name = name
+    track.strips.new(name, 1, data.action)
+    track.mute = name != "Up"
+    data.action = None
+    box.location = (0, 0, 0)
+bpy.context.scene.frame_end = 10
+bpy.ops.wm.save_as_mainfile(filepath={model:?})
+"#
     );
+    let blender = std::env::var_os("BLENDER").unwrap_or("blender".into());
+    let built = Command::new(blender)
+        .args(["--background", "--factory-startup", "--python-exit-code"])
+        .args(["1", "--python-expr", &script])
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{built:?}");
+    let (model, out) = (model.to_str().unwrap(), folder.path().to_str().unwrap());
+    let args = |clip, start, end, fit| {
+        let mut args = vec!["bake", model, "--clip", clip, "--fit", fit, "--out", out];
+        args.extend(["--start", start, "--end", end, "--frames", "2", "--once"]);
+        args.extend(["--size", "64", "--samples", "1", "--center-x"]);
+        args
+    };
+    // Measured after Up, the box is still on the ground.
+    let side = cli(&args("Side", "1", "10", "Up,Side"));
+    let scale = side["pixels_per_unit"].as_f64().unwrap();
+    let feet = origin(&side, 0)[1] + scale / 2.;
+    assert!((silhouette(&side).2 - feet).abs() < 2., "the box floats");
+    // --center-x cancels the travel in the drawing, but not in the origin.
+    let travel = origin(&side, 0)[0] - origin(&side, 1)[0];
+    assert!((travel - 4. * scale).abs() < 0.2, "{travel}");
+    // The scene ends at frame 10, halfway up.
+    let error = run(&args("@scene", "8", "20", "@scene"));
+    assert!(!error.status.success());
+    assert!(String::from_utf8_lossy(&error.stderr).contains("outside the --fit framing"));
+}
+
+fn origin(bake: &Value, frame: usize) -> [f64; 2] {
+    [0, 1].map(|axis| bake["frames"][frame]["origin"][axis].as_f64().unwrap())
+}
+
+/// Left, right, and bottom edges of what is drawn in the first cell.
+fn silhouette(bake: &Value) -> (f64, f64, f64) {
+    let sheet = image::open(bake["files"][0].as_str().unwrap()).unwrap();
+    let cell = sheet.crop_imm(0, 0, 64, 64).into_rgba8();
+    let drawn = || cell.enumerate_pixels().filter(|(.., p)| p[3] > 128);
+    let edge = |at: Option<u32>| f64::from(at.expect("the cell is empty"));
+    (
+        edge(drawn().map(|(x, ..)| x).min()),
+        edge(drawn().map(|(x, ..)| x + 1).max()),
+        edge(drawn().map(|(_, y, _)| y + 1).max()),
+    )
 }
