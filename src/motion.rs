@@ -19,9 +19,13 @@ pub fn candidates(job: &Bake, start: f64, end: f64) -> Result<Vec<f64>> {
             intervals * factor
         }
     };
-    Ok((0..=steps)
+    Ok(evenly(lo, hi, steps))
+}
+
+pub fn evenly(lo: f64, hi: f64, steps: usize) -> Vec<f64> {
+    (0..=steps)
         .map(|i| lo + (hi - lo) * i as f64 / steps as f64)
-        .collect())
+        .collect()
 }
 
 pub fn select(poses: &[Vec<f32>], count: usize, once: bool, mode: Sampling) -> Vec<usize> {

@@ -109,3 +109,33 @@ fn renders_demo_clips() {
         }
     }
 }
+
+#[test]
+#[ignore = "requires Blender and Cycles"]
+fn fitted_clips_share_scale_and_origin() {
+    let folder = tempfile::tempdir().unwrap();
+    let bake = |clip: &str, more: &[&str]| {
+        let mut args = vec!["bake", "examples/courier.glb", "--clip", clip];
+        args.extend(["--size", "64", "--samples", "1", "--out"]);
+        args.push(folder.path().to_str().unwrap());
+        args.extend(more);
+        let manifest = cli(&args);
+        let scale = manifest["pixels_per_unit"].as_f64().unwrap();
+        (scale, manifest["frames"][0]["origin"].clone())
+    };
+    // The jump goes higher, so on its own it gets a smaller scale.
+    let alone = [
+        bake("Idle", &["--frames", "1"]),
+        bake("Jump", &["--frames", "2"]),
+    ];
+    assert!(alone[0].0 > alone[1].0);
+    let idle = bake("Idle", &["--frames", "1", "--fit", "all"]);
+    let jump = bake("Jump", &["--frames", "3", "--once", "--fit", "all"]);
+    assert_eq!(idle, jump);
+    // The runner stands on the origin: centered and near the bottom.
+    let (x, y) = (jump.1[0].as_f64().unwrap(), jump.1[1].as_f64().unwrap());
+    assert!(
+        (16. ..48.).contains(&x) && (40. ..64.).contains(&y),
+        "{x} {y}"
+    );
+}

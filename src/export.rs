@@ -14,6 +14,8 @@ pub struct Manifest {
     pub source: Bake,
     pub clip: String,
     pub source_fps: f64,
+    /// Sheet pixels per model unit. Missing for the bundled samples.
+    pub pixels_per_unit: Option<f64>,
     pub columns: u32,
     pub rows: u32,
     pub frames: Vec<Cell>,
@@ -29,6 +31,8 @@ pub struct Cell {
     pub h: u32,
     pub source_frame: f64,
     pub duration_ms: u32,
+    /// Where the model's world origin lands, in pixels from the cell's top left.
+    pub origin: Option<[f64; 2]>,
 }
 
 pub fn columns_for(frames: u32) -> u32 {
@@ -230,12 +234,14 @@ pub fn write(
             h: size,
             source_frame: c.times[i as usize],
             duration_ms: timing[i as usize],
+            origin: c.framing.as_ref().map(|f| f.origins[i as usize]),
         })
         .collect();
     let result = Manifest {
         source: c.job.clone(),
         clip: c.clip.clone(),
         source_fps: c.catalog.fps,
+        pixels_per_unit: c.framing.as_ref().map(|f| f.pixels_per_unit),
         columns,
         rows: c.job.frames.div_ceil(columns),
         frames,

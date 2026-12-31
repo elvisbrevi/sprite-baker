@@ -1,7 +1,7 @@
 use crate::{Bake, Catalog, Clip, motion};
 use anyhow::{Context, Result, bail, ensure};
 use image::RgbaImage;
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
 use std::{
     fs,
@@ -22,6 +22,14 @@ pub struct Capture {
     pub end: f64,
     pub clip: String,
     pub catalog: Catalog,
+    pub framing: Option<Framing>,
+}
+
+/// Where the model's world origin lands in each cell, and the scale.
+#[derive(Deserialize)]
+pub struct Framing {
+    pub pixels_per_unit: f64,
+    pub origins: Vec<[f64; 2]>,
 }
 
 fn resolve<'a>(catalog: &'a Catalog, requested: Option<&str>) -> Result<&'a Clip> {
@@ -71,6 +79,31 @@ fn resolve<'a>(catalog: &'a Catalog, requested: Option<&str>) -> Result<&'a Clip
             bail!("Multiple clips match '{name}'. Choose an exact clip name from this list: {list}")
         }
     }
+}
+
+// Every clip is measured at the same instants whatever the job captures, so
+// bakes with other frame counts or trims still get the exact same framing.
+const FIT_STEPS: usize = 48;
+
+/// The clips that decide the framing. Always includes the captured one, so it
+/// is never cropped. Empty without --fit.
+fn shared<'a>(catalog: &'a Catalog, fit: &[String], own: &'a Clip) -> Result<Vec<&'a Clip>> {
+    let mut clips = if fit == ["all"] {
+        // The scene timeline is not a clip of its own.
+        catalog
+            .clips
+            .iter()
+            .filter(|c| c.name != "@scene")
+            .collect()
+    } else {
+        fit.iter()
+            .map(|name| resolve(catalog, Some(name)))
+            .collect::<Result<Vec<_>>>()?
+    };
+    if !fit.is_empty() && !clips.iter().any(|c| c.name == own.name) {
+        clips.push(own);
+    }
+    Ok(clips)
 }
 
 fn read<T: DeserializeOwned>(dir: &Path, file: &str) -> Result<T> {
@@ -196,7 +229,11 @@ pub fn capture(mut job: Bake, mut progress: impl FnMut(Event) -> bool) -> Result
                 ensure!(progress(Event::Catalog(&catalog)), "Capture canceled");
                 clip = selected.name.clone();
                 frames = motion::candidates(&job, selected.start, selected.end)?;
-                send(stdin, &json!({"name":clip,"frames":frames}))?;
+                let fit: Vec<_> = shared(&catalog, &job.fit, selected)?
+                    .into_iter()
+                    .map(|c| (&c.name, motion::evenly(c.start, c.end, FIT_STEPS)))
+                    .collect();
+                send(stdin, &json!({"name":clip,"frames":frames,"fit":fit}))?;
             }
             "motion" => {
                 let data: Vec<Vec<f32>> = read(dir, "motion.json")?;
@@ -240,6 +277,7 @@ pub fn capture(mut job: Bake, mut progress: impl FnMut(Event) -> bool) -> Result
         end: *frames.last().unwrap(),
         clip,
         catalog,
+        framing: Some(read(dir, "framing.json")?),
     })
 }
 
@@ -269,5 +307,27 @@ mod tests {
         });
         assert!(resolve(&cat, Some("correr")).is_err());
         assert!(resolve(&cat, Some("Fast run")).is_ok());
+    }
+
+    #[test]
+    fn shared_framing_includes_the_captured_clip_once() {
+        let clip = |name: &str| Clip {
+            name: name.into(),
+            start: 0.,
+            end: 10.,
+        };
+        let cat = Catalog {
+            fps: 24.,
+            clips: ["Run", "Jump", "Idle", "@scene"].map(clip).into(),
+        };
+        let names = |fit: &[&str]| -> Vec<&str> {
+            let fit: Vec<_> = fit.iter().map(|s| s.to_string()).collect();
+            let clips = shared(&cat, &fit, &cat.clips[0]).unwrap();
+            clips.iter().map(|c| c.name.as_str()).collect()
+        };
+        assert!(names(&[]).is_empty());
+        assert_eq!(names(&["all"]), ["Run", "Jump", "Idle"]);
+        assert_eq!(names(&["salto"]), ["Jump", "Run"]);
+        assert_eq!(names(&["Run", "Idle"]), ["Run", "Idle"]);
     }
 }

@@ -51,6 +51,7 @@ impl Demo {
             times,
             end: catalog.clips[0].end,
             catalog,
+            framing: None,
         });
         Ok(Self {
             name,
